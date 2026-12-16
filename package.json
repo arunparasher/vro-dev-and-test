@@ -1,12 +1,15 @@
 {
   "name": "vro-dev-and-test",
-  "version": "0.1.0",
-  "description": "Local JavaScript (ES5.1/Rhino) development, simulation, and testing toolkit for VMware Aria Automation Orchestrator (vRO)",
+  "version": "0.2.0",
+  "description": "End-to-end local development, simulation, MCP bridge, and Web Workbench UI for VMware VCF Automation (VCFA) and Operations Orchestrator (vRO)",
   "main": "src/runtime/runner.js",
   "scripts": {
     "test": "node --test tests/*.test.js",
     "validate:es5": "node scripts/validate-es5.js",
+    "validate:sdk": "node scripts/validate-es5.js --sdk",
     "mock-server": "node src/mocks/mock-http-server.js",
+    "mcp": "node src/mcp/server.js",
+    "ui": "node src/ui/server.js",
     "check": "npm run validate:es5 && npm test"
   },
   "keywords": [
@@ -21,5 +24,13 @@
   "license": "MIT",
   "engines": {
     "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "acorn": "^8.19.2",
+    "acorn-walk": "^8.3.5",
+    "js-yaml": "^5.6.0",
+    "jszip": "^3.10.2",
+    "zod": "^4.6.7"
   }
 }

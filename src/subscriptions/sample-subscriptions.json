@@ -1,0 +1,26 @@
+[
+  {
+    "id": "sub-abx-tag-vm",
+    "name": "Enrich VM with CMDB Tag",
+    "eventTopicId": "compute.provision.pre",
+    "type": "RUNNABLE",
+    "runnableType": "extensibility.abx",
+    "runnableId": "tag-vm.js",
+    "blocking": true,
+    "priority": 10,
+    "criteria": "event.data.customProperties.environment == 'dev' || event.data.customProperties.environment == 'prod'",
+    "disabled": false
+  },
+  {
+    "id": "sub-abx-naming-guard",
+    "name": "Enforce Naming Prefix on Prod",
+    "eventTopicId": "compute.provision.pre",
+    "type": "RUNNABLE",
+    "runnableType": "extensibility.abx",
+    "runnableId": "validate_naming.py",
+    "blocking": true,
+    "priority": 20,
+    "criteria": "event.data.customProperties.environment == 'prod'",
+    "disabled": false
+  }
+]

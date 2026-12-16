@@ -1,8 +1,8 @@
 # vro-dev-and-test
 
-Local JavaScript (ES5.1 / Rhino-compatible) development, simulation, and automated testing toolkit for **VMware Aria Automation Orchestrator / vRealize Orchestrator (vRO)**.
+End-to-end local development, simulation, MCP integration, and Web Workbench UI for **VMware Cloud Foundation (VCF) Automation** and **VCF Operations Orchestrator / vRO**.
 
-Write vRO Scriptable Tasks and Actions locally, validate ES5.1 compatibility before pasting or importing into vRO, and run fast unit tests against simulated vRO globals (`System`, `Server`, `Properties`, `LockingSystem`, `RESTHost`).
+Develop and unit-test vRO ES5.1 workflows/actions, ABX (Node.js & Python) actions, Event Broker subscriptions, Cloud Template (Blueprint) YAML, and `.package` bundles locally—and bridge seamlessly to live VCF Automation & Orchestrator environments via MCP.
 
 ---
 
@@ -10,13 +10,24 @@ Write vRO Scriptable Tasks and Actions locally, validate ES5.1 compatibility bef
 
 ```mermaid
 flowchart LR
-    Tests["tests/*.test.js (node --test)"] --> Runner["src/runtime/runner.js"]
-    Runner --> Context["src/runtime/vro-context.js"]
-    Context --> RestMock["src/mocks/mock-rest-host.js"]
-    Context --> Actions["src/actions/<module>/*.js"]
-    Runner --> Workflows["src/workflows/*.js"]
-    Validator["scripts/validate-es5.js"] --> Actions
-    Validator --> Workflows
+    UI["Local Web Workbench UI (npm run ui)"] --> Engines
+    MCP["vro-dev-and-test MCP Server (npm run mcp)"] --> Engines
+    MCP --> Bridge["MCP Client Bridge (src/mcp/bridge.js)"]
+    UI --> Bridge
+
+    subgraph Engines["Local Simulators & Validators"]
+      VRO["vRO Rhino Runtime (src/runtime/)"]
+      SDK["AST ES5 + modernvroapi.in Validator (src/validator/)"]
+      ABX["ABX Runner: Node.js & Python (src/vcfa/abx-runner.js)"]
+      EB["Event Broker Simulator (src/vcfa/event-broker.js)"]
+      BP["Blueprint YAML Validator (src/vcfa/blueprint-validator.js)"]
+      PKG[".package Pack / Unpack / Inspect (src/package/vro-package.js)"]
+      MOCK["VCFA + vRO Mock HTTP Gateway (src/mocks/)"]
+    end
+
+    Bridge --> OrchMCP["vcf-orchestrator-mcp (Live vRO 9.x)"]
+    Bridge --> VcfaMCP["vcf-automation-mcp (Live VCFA 9.x)"]
+    Bridge --> ModernAPI["modernvroapi.in (/api/mcp & /api/v1)"]
 ```
 
 ---
@@ -25,80 +36,74 @@ flowchart LR
 
 ```text
 vro-dev-and-test/
+├── examples/mcp-configs/
+│   └── mcp-servers.example.json      # Example config wiring local + live VCFA/vRO MCPs
 ├── scripts/
-│   └── validate-es5.js               # ES5.1/Rhino validator CLI for actions & workflows
+│   └── validate-es5.js               # AST ES5.1 + optional --sdk validation CLI
 ├── src/
-│   ├── actions/
-│   │   └── com.example.common/       # vRO Action modules (loaded via System.getModule)
-│   │       ├── encodeBasicAuth.js    # Classic vRO return-style action
-│   │       └── httpHelper.js         # Reusable REST/JSON action helpers
+│   ├── abx/                          # Sample Node.js and Python ABX actions
+│   ├── actions/                      # vRO Action modules (System.getModule)
+│   ├── blueprints/                   # Sample VCFA Cloud Template YAML files
+│   ├── mcp/
+│   │   ├── bridge.js                 # Client bridge for stdio & HTTP external MCPs
+│   │   └── server.js                 # Local MCP server (+ Antigravity MCP App resource)
 │   ├── mocks/
-│   │   ├── mock-rest-host.js         # In-memory REST:RESTHost/RESTRequest/RESTResponse mock
-│   │   └── mock-http-server.js       # Optional standalone HTTP server for external testing
+│   │   ├── mock-rest-host.js         # In-memory REST:RESTHost/Request/Response mock
+│   │   ├── mock-http-server.js       # Standalone HTTP mock server (port 9669)
+│   │   └── vcfa-routes.js            # Simulated VCFA 9 & /vco/api gateway routes
+│   ├── package/
+│   │   └── vro-package.js            # .package inspector, unpacker, and builder
 │   ├── runtime/
-│   │   ├── vro-context.js            # Simulated System, Server, Properties, LockingSystem globals
+│   │   ├── vro-context.js            # Simulated System, Server, Properties, LockingSystem
 │   │   └── runner.js                 # runScriptCode(), runScriptFile(), runAction()
+│   ├── subscriptions/                # Sample Event Broker subscription specs
+│   ├── ui/
+│   │   ├── server.js                 # Local Web Workbench API + static host (port 4173)
+│   │   └── public/                   # Browser Workbench IDE (index.html, styles.css, app.js)
 │   ├── validator/
-│   │   └── es5-validator.js          # Zero-dependency ES5.1 syntax checker
-│   └── workflows/
-│       └── sample-rest-workflow.js   # Sample Scriptable Task workflow
-└── tests/
-    ├── es5-validator.test.js
-    ├── mock-http-server.test.js
-    ├── sample-workflow.test.js
-    └── vro-runtime.test.js
+│   │   ├── es5-validator.js          # acorn ES5.1 AST + acorn-walk SDK checker
+│   │   └── modernvroapi-client.js    # Disk-cached modernvroapi.in /api/v1 client
+│   ├── vcfa/
+│   │   ├── abx-runner.js             # Node.js & Python ABX action harness
+│   │   ├── blueprint-validator.js    # Cloud Template YAML validator & input resolver
+│   │   └── event-broker.js           # Topic presets, criteria evaluator, dispatch simulator
+│   └── workflows/                    # Sample vRO Scriptable Task workflows
+└── tests/                            # Automated unit & integration tests
 ```
 
 ---
 
 ## Quick Start
 
-Requires **Node.js >= 18** with zero external npm dependencies.
+Requires **Node.js >= 18** (and **Python 3** if running Python ABX actions).
 
 ```bash
-# Run ES5.1 validation and all unit/integration tests
+npm install
+
+# Run ES5.1 syntax validation and the full test suite
 npm run check
 
-# Run tests only
-npm test
+# Run AST ES5 + modernvroapi.in SDK method checks across src/actions & src/workflows
+npm run validate:sdk
 
-# Validate vRO actions and workflows for ES5.1/Rhino compliance
-npm run validate:es5
+# Launch the interactive Web Workbench UI (http://127.0.0.1:4173)
+npm run ui
 
-# Start standalone local HTTP mock server (default port 9669)
+# Start the standalone VCFA + vRO Mock HTTP Server (http://127.0.0.1:9669)
 npm run mock-server
+
+# Start the vro-dev-and-test MCP server over stdio
+npm run mcp
 ```
 
 ---
 
-## Developing vRO Scripts & Actions
+## MCP Integration Guide
 
-### 1. Scriptable Tasks (`src/workflows/*.js`)
-Write tasks in strict ES5.1 (`var`, `function`, no `let`/`const`/`=>`/template literals) and test them locally using `runScriptFile`:
-
-```javascript
-const { runScriptFile } = require('./src/runtime/runner');
-const { createMockRestHost } = require('./src/mocks/mock-rest-host');
-
-const restHost = createMockRestHost({
-  routes: {
-    'GET /v1/status': { statusCode: 200, body: { ok: true } }
-  }
-});
-
-const result = runScriptFile('./src/workflows/my-workflow.js', {
-  restHost,
-  inputs: { vmName: 'web-01' },
-  outputs: { isSuccess: false, errorMsg: '' }
-});
-```
-
-### 2. Action Modules (`src/actions/<module-name>/*.js`)
-Any `.js` file placed under `src/actions/<module-name>/` is automatically resolved by `System.getModule("<module-name>")` inside the simulator. Both classic vRO action bodies (using `@param` JSDoc + top-level `return`) and multi-function helper modules are supported.
-
-### 3. Standalone Mock HTTP Server
-Run `npm run mock-server` (or set `MOCK_PORT=8080 npm run mock-server`) to expose an HTTP endpoint with:
-- `GET /__health` — Server status
-- `GET /__calls` — Inspect recorded requests
-- `POST /__reset` — Reset mock state and call logs
-- `POST /v1/auth/login`, `GET /v1/resources`, `DELETE /v1/auth/logout` — Sample endpoints
+1. **Expose `vro-dev-and-test` to AI clients** (Antigravity, Claude Code, Cursor, VS Code):
+   Register `node /path/to/vro-dev-and-test/src/mcp/server.js` as an MCP server (see `examples/mcp-configs/mcp-servers.example.json`).
+   Exposed tools include `vro_local_validate`, `vro_local_run_workflow`, `vro_local_run_action`, `vro_sdk_lookup`, `abx_local_run`, `event_broker_simulate`, `blueprint_validate`, `package_inspect`, `package_unpack`, `package_pack`, `mcp_bridge_list`, and `mcp_bridge_call`.
+2. **Connect external MCP servers (`vcf-orchestrator-mcp`, `vcf-automation-mcp`, `modernvroapi`)**:
+   Copy `examples/mcp-configs/mcp-servers.example.json` to `mcp-servers.json` at the repo root and configure your lab host/org settings (`VCFA_SERVICES` recommended for `vcf-automation-mcp`). Note that `vcf-automation-mcp` rotates OAuth refresh tokens per call—avoid running two separate `vcf-automation-mcp` server processes against the same org simultaneously.
+3. **Inspect or build `.package` files**:
+   Use `package_pack` (or **Export .package** in the Web UI) to generate `.package` archives ready for vRO import or inspection in [vro-peekage.vercel.app](https://vro-peekage.vercel.app).

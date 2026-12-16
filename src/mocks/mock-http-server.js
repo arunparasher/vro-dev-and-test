@@ -6,6 +6,7 @@
 'use strict';
 
 const http = require('http');
+const { createVcfaSeedState, handleVcfaRoute } = require('./vcfa-routes');
 
 /**
  * Builds a default seed dataset for out-of-the-box local testing.
@@ -67,6 +68,7 @@ function createMockHttpServer(options) {
     const port = opts.port !== undefined ? opts.port : Number(process.env.MOCK_PORT || 9669);
 
     let state = createDefaultSeed();
+    let vcfaState = createVcfaSeedState();
     let callLog = [];
     const customRoutes = [];
 
@@ -80,6 +82,7 @@ function createMockHttpServer(options) {
 
     function reset() {
         state = createDefaultSeed();
+        vcfaState = createVcfaSeedState();
         callLog = [];
     }
 
@@ -163,6 +166,18 @@ function createMockHttpServer(options) {
                 state.tokens.delete(session);
             }
             sendJson(res, 204, null);
+            return;
+        }
+
+        const vcfaResponse = handleVcfaRoute({
+            method: method,
+            path: pathname,
+            headers: req.headers,
+            body: body,
+            vcfa: vcfaState
+        });
+        if (vcfaResponse) {
+            sendJson(res, vcfaResponse.statusCode, vcfaResponse.body, vcfaResponse.headers);
             return;
         }
 

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VCFA &amp; vRO Workbench — vro-dev-and-test</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo-dot"></span>
+      <strong>vro-dev-and-test</strong>
+      <span class="pill">VCFA &amp; vRO Workbench</span>
+    </div>
+    <div class="file-indicator">
+      <span id="activePath">No file open</span>
+      <span id="activeKind" class="pill muted">—</span>
+    </div>
+    <div class="toolbar">
+      <button id="btnValidate" class="btn">Validate</button>
+      <button id="btnSave" class="btn">Save</button>
+      <button id="btnRun" class="btn primary">Run</button>
+      <button id="btnTestSuite" class="btn">Run Tests</button>
+      <button id="btnPackExport" class="btn">Export .package</button>
+      <button id="btnTheme" class="btn icon-btn" title="Toggle theme">Theme</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <span>Explorer</span>
+        <button id="btnRefreshTree" class="mini-btn" title="Refresh files">↻</button>
+      </div>
+      <div id="fileTree" class="file-tree"></div>
+      <div class="sidebar-footer">
+        <div class="new-file-row">
+          <input id="newFilePath" type="text" placeholder="src/workflows/new-wf.js" />
+          <button id="btnNewFile" class="mini-btn">+</button>
+        </div>
+      </div>
+    </aside>
+
+    <section class="editor-pane">
+      <div class="editor-wrap">
+        <pre id="lineGutter" class="gutter" aria-hidden="true">1</pre>
+        <textarea id="codeEditor" spellcheck="false" placeholder="Select a workflow, action, ABX script, blueprint, or subscription from the explorer..."></textarea>
+      </div>
+      <div class="diagnostics-bar">
+        <div class="diag-header">
+          <span>Diagnostics</span>
+          <span id="cursorPos" class="muted">Ln 1, Col 1</span>
+        </div>
+        <ul id="diagnosticsList" class="diag-list">
+          <li class="muted">Ready.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="right-dock">
+      <nav class="tabs">
+        <button class="tab active" data-tab="runner">Run &amp; Test</button>
+        <button class="tab" data-tab="sdk">SDK Docs</button>
+        <button class="tab" data-tab="package">Packages</button>
+        <button class="tab" data-tab="mcp">MCP Bridge</button>
+      </nav>
+
+      <div class="tab-panel active" id="panel-runner">
+        <div id="runnerControls">
+          <div class="field-group" id="abxRuntimeGroup" hidden>
+            <label>ABX Runtime</label>
+            <select id="abxRuntime">
+              <option value="nodejs">Node.js</option>
+              <option value="python">Python</option>
+            </select>
+          </div>
+          <div class="field-group" id="topicGroup" hidden>
+            <label>Event Broker Topic Preset</label>
+            <select id="eventTopicSelect"></select>
+          </div>
+          <div class="field-group">
+            <label id="inputsLabel">Inputs JSON</label>
+            <textarea id="inputsJson" class="json-box" rows="5">{}</textarea>
+          </div>
+          <div class="field-group" id="routesGroup">
+            <label id="routesLabel">Mock RESTHost / HTTP Routes JSON</label>
+            <textarea id="routesJson" class="json-box" rows="5">{}</textarea>
+          </div>
+        </div>
+        <div class="output-section">
+          <div class="output-header">Execution Output</div>
+          <pre id="runOutput" class="console-box">Click Run or Run Tests to inspect output.</pre>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="panel-sdk">
+        <div class="search-row">
+          <input id="sdkSearchInput" type="text" placeholder="Search vRO classes (e.g. RESTHost, System, VcVirtualMachine)..." />
+          <button id="btnSdkSearch" class="btn">Search</button>
+        </div>
+        <div id="sdkResults" class="sdk-results"></div>
+      </div>
+
+      <div class="tab-panel" id="panel-package">
+        <div class="pkg-actions">
+          <label class="btn file-btn">
+            Inspect .package File
+            <input id="pkgUpload" type="file" accept=".package,.zip" hidden />
+          </label>
+          <button id="btnPackWorkspace" class="btn primary">Build .package from src/</button>
+        </div>
+        <div id="pkgSummary" class="pkg-summary muted">
+          Upload a vRO <code>.package</code> file to inspect workflows, actions, configs, and cross-references locally, or build one from <code>src/</code>.
+        </div>
+      </div>
+
+      <div class="tab-panel" id="panel-mcp">
+        <div class="mcp-header">
+          <span>Configured MCP Servers</span>
+          <button id="btnMcpRefresh" class="mini-btn">↻</button>
+        </div>
+        <div id="mcpServersList" class="mcp-servers"></div>
+        <div class="field-group">
+          <label>Call Bridged MCP Tool</label>
+          <div class="mcp-call-row">
+            <input id="mcpServerName" type="text" placeholder="server (e.g. modernvroapi)" />
+            <input id="mcpToolName" type="text" placeholder="tool (e.g. search_api)" />
+          </div>
+          <textarea id="mcpArgsJson" class="json-box" rows="3">{}</textarea>
+          <button id="btnMcpCall" class="btn primary">Invoke MCP Tool</button>
+        </div>
+        <pre id="mcpOutput" class="console-box">Connect to a configured MCP server to browse and call its tools.</pre>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+formatVersion: 1
+inputs:
+  vmName:
+    type: string
+    title: Virtual Machine Name
+    default: app-vm-01
+    pattern: "^[a-z0-9-]+$"
+  environment:
+    type: string
+    title: Target Environment
+    enum:
+      - dev
+      - staging
+      - prod
+    default: dev
+  cpuCount:
+    type: integer
+    title: vCPU Count
+    minimum: 1
+    maximum: 16
+    default: 2
+resources:
+  Cloud_vSphere_Machine_1:
+    type: Cloud.vSphere.Machine
+    properties:
+      name: ${input.vmName}
+      cpuCount: ${input.cpuCount}
+      totalMemoryMB: 4096
+      image: ubuntu-24
+      environment: ${input.environment}
+      networks:
+        - network: ${resource.Cloud_Network_1.id}
+  Cloud_Network_1:
+    type: Cloud.Network
+    properties:
+      networkType: existing
+outputs:
+  primaryMachine:
+    value: ${resource.Cloud_vSphere_Machine_1.name}

@@ -1,0 +1,31 @@
+{
+  "mcpServers": {
+    "vro-dev-and-test": {
+      "command": "node",
+      "args": ["/Users/arunvanam/Documents/GitHub/vro-dev-and-test/src/mcp/server.js"]
+    },
+    "vcf-orchestrator": {
+      "command": "vcf-orchestrator-mcp",
+      "env": {
+        "VRO_URL": "https://auto.example.lab",
+        "VRO_AUTH_MODE": "api-token",
+        "VRO_ORG": "<org-name>",
+        "VRO_INSECURE": "true"
+      }
+    },
+    "vcf-automation": {
+      "command": "vcf-automation-mcp",
+      "env": {
+        "VCFA_HOST": "https://auto.example.lab",
+        "VCFA_AUTH_MODE": "api-token",
+        "VCFA_ORG": "<org-name>",
+        "VCFA_INSECURE": "true",
+        "VCFA_SERVICES": "catalog,deployment,blueprint,project,abx,vro,eventbroker"
+      }
+    },
+    "modernvroapi": {
+      "type": "http",
+      "url": "https://modernvroapi.in/api/mcp"
+    }
+  }
+}

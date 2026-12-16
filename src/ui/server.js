@@ -12,6 +12,7 @@ const http = require('http');
 const path = require('path');
 
 const { runScriptCode, runAction } = require('../runtime/runner');
+const { safeResolveUnder, detectFileKind, listWorkspaceGroups } = require('../runtime/workspace');
 const { createMockRestHost } = require('../mocks/mock-rest-host');
 const { validateVroScript } = require('../validator/es5-validator');
 const { createApiReference } = require('../validator/modernvroapi-client');
@@ -28,15 +29,6 @@ const MIME_TYPES = {
     '.json': 'application/json; charset=utf-8',
     '.svg': 'image/svg+xml'
 };
-
-const WORKSPACE_GROUPS = [
-    { key: 'workflows', label: 'Workflows', dir: 'src/workflows', kind: 'vro-workflow' },
-    { key: 'actions', label: 'Actions', dir: 'src/actions', kind: 'vro-action' },
-    { key: 'abx', label: 'ABX Actions', dir: 'src/abx', kind: 'abx' },
-    { key: 'blueprints', label: 'Blueprints', dir: 'src/blueprints', kind: 'blueprint' },
-    { key: 'subscriptions', label: 'Subscriptions', dir: 'src/subscriptions', kind: 'subscription' },
-    { key: 'tests', label: 'Tests', dir: 'tests', kind: 'test' }
-];
 
 function sendJson(res, statusCode, payload) {
     res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -70,47 +62,6 @@ function readJsonBody(req) {
         });
         req.on('error', reject);
     });
-}
-
-function safeResolveUnder(baseDir, relPath) {
-    const resolvedBase = path.resolve(baseDir);
-    const resolvedTarget = path.resolve(resolvedBase, String(relPath || ''));
-    if (resolvedTarget !== resolvedBase && !resolvedTarget.startsWith(resolvedBase + path.sep)) {
-        throw new Error('Path traversal outside workspace root is not permitted.');
-    }
-    return resolvedTarget;
-}
-
-function collectFilesRecursive(dirPath, rootDir) {
-    if (!fs.existsSync(dirPath)) {
-        return [];
-    }
-    const items = [];
-    const entries = fs.readdirSync(dirPath, { withFileTypes: true });
-    for (let i = 0; i < entries.length; i++) {
-        const entry = entries[i];
-        const full = path.join(dirPath, entry.name);
-        if (entry.isDirectory()) {
-            items.push.apply(items, collectFilesRecursive(full, rootDir));
-        } else if (entry.isFile()) {
-            items.push({
-                name: entry.name,
-                path: path.relative(rootDir, full).split(path.sep).join('/')
-            });
-        }
-    }
-    return items.sort(function (a, b) { return a.path.localeCompare(b.path); });
-}
-
-function detectFileKind(relPath) {
-    const normalized = String(relPath || '').replace(/\\/g, '/');
-    if (normalized.startsWith('src/workflows/')) return 'vro-workflow';
-    if (normalized.startsWith('src/actions/')) return 'vro-action';
-    if (normalized.startsWith('src/abx/')) return normalized.endsWith('.py') ? 'abx-python' : 'abx-node';
-    if (normalized.startsWith('src/blueprints/')) return 'blueprint';
-    if (normalized.startsWith('src/subscriptions/')) return 'subscription';
-    if (normalized.startsWith('tests/')) return 'test';
-    return 'text';
 }
 
 function runProjectTests(projectRoot) {
@@ -150,6 +101,53 @@ function createWorkbenchServer(options) {
     const port = opts.port !== undefined ? opts.port : Number(process.env.UI_PORT || 4173);
     const apiRef = opts.apiRef || createApiReference({ offline: Boolean(opts.offline) });
     const bridge = opts.bridge || createMcpBridge({ projectRoot: projectRoot });
+    const autoStop = opts.autoStop !== undefined
+        ? Boolean(opts.autoStop)
+        : (process.argv.indexOf('--auto-stop') !== -1 || process.env.AUTO_STOP === '1');
+    const idleGraceMs = opts.idleGraceMs !== undefined ? opts.idleGraceMs : 8000;
+    const startupTimeoutMs = opts.startupTimeoutMs !== undefined ? opts.startupTimeoutMs : 60000;
+
+    const sseClients = new Set();
+    let hasSeenClient = false;
+    let shutdownTimer = null;
+    let startupTimer = null;
+    let keepaliveTimer = null;
+    let isStopping = false;
+
+    function clearTimers() {
+        if (shutdownTimer) {
+            clearTimeout(shutdownTimer);
+            shutdownTimer = null;
+        }
+        if (startupTimer) {
+            clearTimeout(startupTimer);
+            startupTimer = null;
+        }
+        if (keepaliveTimer) {
+            clearInterval(keepaliveTimer);
+            keepaliveTimer = null;
+        }
+    }
+
+    function scheduleAutoStop(delayMs) {
+        if (!autoStop || isStopping) {
+            return;
+        }
+        if (shutdownTimer) {
+            clearTimeout(shutdownTimer);
+        }
+        shutdownTimer = setTimeout(function () {
+            if (sseClients.size === 0 && !isStopping) {
+                if (typeof opts.onAutoStop === 'function') {
+                    opts.onAutoStop();
+                }
+                stopController().catch(function () {});
+            }
+        }, delayMs);
+        if (typeof shutdownTimer.unref === 'function') {
+            shutdownTimer.unref();
+        }
+    }
 
     const server = http.createServer(async function (req, res) {
         const urlObj = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
@@ -157,6 +155,38 @@ function createWorkbenchServer(options) {
         const method = req.method.toUpperCase();
 
         try {
+            // Live client presence stream (for auto-stop when last browser tab closes)
+            if (method === 'GET' && pathname === '/api/events') {
+                res.writeHead(200, {
+                    'Content-Type': 'text/event-stream; charset=utf-8',
+                    'Cache-Control': 'no-cache, no-transform',
+                    Connection: 'keep-alive'
+                });
+                res.write('event: connected\ndata: {"autoStop":' + JSON.stringify(autoStop) + '}\n\n');
+                sseClients.add(res);
+                hasSeenClient = true;
+                if (startupTimer) {
+                    clearTimeout(startupTimer);
+                    startupTimer = null;
+                }
+                if (shutdownTimer) {
+                    clearTimeout(shutdownTimer);
+                    shutdownTimer = null;
+                }
+                req.on('close', function () {
+                    sseClients.delete(res);
+                    if (sseClients.size === 0 && hasSeenClient) {
+                        scheduleAutoStop(idleGraceMs);
+                    }
+                });
+                return;
+            }
+
+            if (method === 'POST' && pathname === '/api/shutdown') {
+                sendJson(res, 200, { stopping: true });
+                setTimeout(function () { stopController().catch(function () {}); }, 50);
+                return;
+            }
             // Static UI assets
             if (method === 'GET' && !pathname.startsWith('/api/')) {
                 const targetFile = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
@@ -174,15 +204,7 @@ function createWorkbenchServer(options) {
 
             // Workspace explorer tree
             if (method === 'GET' && pathname === '/api/workspace') {
-                const groups = WORKSPACE_GROUPS.map(function (g) {
-                    return {
-                        key: g.key,
-                        label: g.label,
-                        kind: g.kind,
-                        files: collectFilesRecursive(path.join(projectRoot, g.dir), projectRoot)
-                    };
-                });
-                sendJson(res, 200, { projectRoot: projectRoot, groups: groups });
+                sendJson(res, 200, { projectRoot: projectRoot, groups: listWorkspaceGroups(projectRoot) });
                 return;
             }
 
@@ -380,26 +402,56 @@ function createWorkbenchServer(options) {
         }
     });
 
+    async function stopController() {
+        if (isStopping) {
+            return;
+        }
+        isStopping = true;
+        clearTimers();
+        sseClients.forEach(function (clientRes) {
+            try { clientRes.end(); } catch (e) {}
+        });
+        sseClients.clear();
+        await bridge.disconnectAll();
+        return new Promise(function (resolve, reject) {
+            server.close(function (err) {
+                if (err) reject(err);
+                else resolve();
+            });
+        });
+    }
+
     return {
         server: server,
         bridge: bridge,
+        activeClientCount: function () { return sseClients.size; },
         start: function () {
             return new Promise(function (resolve) {
                 server.listen(port, host, function () {
                     const addr = server.address();
+                    keepaliveTimer = setInterval(function () {
+                        sseClients.forEach(function (clientRes) {
+                            try { clientRes.write(': ping\n\n'); } catch (e) {}
+                        });
+                    }, 20000);
+                    if (typeof keepaliveTimer.unref === 'function') {
+                        keepaliveTimer.unref();
+                    }
+                    if (autoStop && startupTimeoutMs > 0) {
+                        startupTimer = setTimeout(function () {
+                            if (!hasSeenClient && sseClients.size === 0 && !isStopping) {
+                                stopController().catch(function () {});
+                            }
+                        }, startupTimeoutMs);
+                        if (typeof startupTimer.unref === 'function') {
+                            startupTimer.unref();
+                        }
+                    }
                     resolve({ host: host, port: addr.port, url: 'http://' + host + ':' + addr.port });
                 });
             });
         },
-        stop: async function () {
-            await bridge.disconnectAll();
-            return new Promise(function (resolve, reject) {
-                server.close(function (err) {
-                    if (err) reject(err);
-                    else resolve();
-                });
-            });
-        }
+        stop: stopController
     };
 }
 

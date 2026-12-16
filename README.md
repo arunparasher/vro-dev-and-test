@@ -89,6 +89,15 @@ npm run validate:sdk
 # Launch the interactive Web Workbench UI (http://127.0.0.1:4173)
 npm run ui
 
+# One-click detached browser launch (auto-stops when browser tab closes)
+npm run ui:open
+
+# Install Antigravity Sidebar/Side-Pane MCP App plugin (~/.gemini/config/plugins/vro-workbench)
+npm run install:plugin
+
+# Install macOS Spotlight/Finder launcher (~/Applications/vRO Workbench.app)
+npm run install:mac-app
+
 # Start the standalone VCFA + vRO Mock HTTP Server (http://127.0.0.1:9669)
 npm run mock-server
 

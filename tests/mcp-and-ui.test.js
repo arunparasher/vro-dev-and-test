@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const http = require('http');
 const path = require('path');
 const { z } = require('zod');
 const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
@@ -51,10 +52,23 @@ test('MCP server exposes tools/resources and bridges calls to external MCP serve
     try {
         const listed = await mcpClient.listTools();
         const names = listed.tools.map(function (t) { return t.name; });
+        assert.ok(names.indexOf('open_workbench') !== -1);
+        assert.ok(names.indexOf('wb_list_files') !== -1);
         assert.ok(names.indexOf('vro_local_validate') !== -1);
         assert.ok(names.indexOf('abx_local_run') !== -1);
         assert.ok(names.indexOf('event_broker_simulate') !== -1);
         assert.ok(names.indexOf('mcp_bridge_call') !== -1);
+
+        const appRes = await mcpClient.readResource({ uri: 'ui://vro-workbench/app.html' });
+        assert.equal(appRes.contents[0].mimeType, 'text/html;profile=mcp-app');
+        assert.ok(appRes.contents[0].text.indexOf('vRO &amp; VCF Automation Workbench') !== -1);
+
+        const openRes = await mcpClient.callTool({ name: 'open_workbench', arguments: {} });
+        assert.ok(Array.isArray(openRes.structuredContent.groups));
+        assert.equal(openRes.structuredContent.activeFile.path, 'src/workflows/sample-rest-workflow.js');
+
+        const wbFiles = await mcpClient.callTool({ name: 'wb_list_files', arguments: {} });
+        assert.ok(wbFiles.structuredContent.groups.length >= 5);
 
         const valRes = await mcpClient.callTool({
             name: 'vro_local_validate',
@@ -117,6 +131,48 @@ test('Web Workbench HTTP server serves UI and API endpoints cleanly', async func
             body: JSON.stringify({ base64: packJson.base64 })
         });
         assert.equal((await inspectRes.json()).metadata.name, 'ui-test-pkg');
+    } finally {
+        await workbench.stop();
+    }
+});
+
+test('Web Workbench server auto-stops after last SSE client disconnects', async function () {
+    let autoStopped = false;
+    const workbench = createWorkbenchServer({
+        projectRoot: ROOT,
+        port: 0,
+        offline: true,
+        autoStop: true,
+        idleGraceMs: 100,
+        startupTimeoutMs: 5000,
+        onAutoStop: function () { autoStopped = true; }
+    });
+    const info = await workbench.start();
+
+    try {
+        await new Promise(function (resolve, reject) {
+            let intentionallyClosed = false;
+            const req = http.get(info.url + '/api/events', function (res) {
+                assert.equal(res.statusCode, 200);
+                res.once('data', function () {
+                    assert.equal(workbench.activeClientCount(), 1);
+                    intentionallyClosed = true;
+                    req.destroy();
+                    setTimeout(function () {
+                        try {
+                            assert.equal(workbench.activeClientCount(), 0);
+                            assert.equal(autoStopped, true);
+                            resolve();
+                        } catch (err) {
+                            reject(err);
+                        }
+                    }, 220);
+                });
+            });
+            req.on('error', function (err) {
+                if (!intentionallyClosed) reject(err);
+            });
+        });
     } finally {
         await workbench.stop();
     }

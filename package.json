@@ -10,6 +10,10 @@
     "mock-server": "node src/mocks/mock-http-server.js",
     "mcp": "node src/mcp/server.js",
     "ui": "node src/ui/server.js",
+    "ui:open": "node scripts/open-ui.js",
+    "build:mcp-app": "node scripts/build-mcp-app.js",
+    "install:plugin": "node scripts/install-antigravity-plugin.js",
+    "install:mac-app": "node scripts/install-mac-app.js",
     "check": "npm run validate:es5 && npm test"
   },
   "keywords": [
@@ -26,11 +30,15 @@
     "node": ">=18.0.0"
   },
   "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^2.0.4",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "acorn": "^8.19.2",
     "acorn-walk": "^8.3.5",
     "js-yaml": "^5.6.0",
     "jszip": "^3.10.2",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

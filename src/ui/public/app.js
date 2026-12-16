@@ -511,7 +511,16 @@
     }
   };
 
+  function connectPresenceStream() {
+    if (typeof EventSource === 'undefined') return;
+    var es = new EventSource('/api/events');
+    es.onerror = function () {
+      // Browser EventSource retries automatically; if server stopped cleanly, UI stays responsive offline
+    };
+  }
+
   // Boot
+  connectPresenceStream();
   loadWorkspace();
   loadTopics();
   searchSdk();

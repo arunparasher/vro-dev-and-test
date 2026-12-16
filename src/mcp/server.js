@@ -6,6 +6,7 @@
 
 'use strict';
 
+const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { z } = require('zod');
@@ -13,6 +14,7 @@ const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
 const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
 
 const { runScriptCode, runScriptFile, runAction } = require('../runtime/runner');
+const { safeResolveUnder, detectFileKind, listWorkspaceGroups } = require('../runtime/workspace');
 const { createMockRestHost } = require('../mocks/mock-rest-host');
 const { validateVroScript } = require('../validator/es5-validator');
 const { createApiReference } = require('../validator/modernvroapi-client');
@@ -23,42 +25,9 @@ const { inspectPackage, unpackPackage, packPackage } = require('../package/vro-p
 const { createMcpBridge } = require('./bridge');
 
 const APP_URI = 'ui://vro-workbench/app.html';
+const APP_BUNDLE_PATH = path.resolve(__dirname, 'app-bundle.html');
 
-const WORKBENCH_APP_HTML = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>vRO & VCFA Workbench</title>
-<style>
-  body { margin: 0; padding: 16px; font-family: var(--font-sans, system-ui, sans-serif); background: var(--color-background-primary, #0f172a); color: var(--color-text-primary, #e2e8f0); }
-  .card { background: var(--color-background-secondary, #1e293b); border: 1px solid var(--color-border-primary, #334155); border-radius: 10px; padding: 14px; margin-bottom: 12px; }
-  h2 { margin: 0 0 8px; font-size: 16px; }
-  code, pre { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; }
-  pre { background: rgba(0,0,0,0.25); padding: 10px; border-radius: 6px; overflow: auto; max-height: 360px; }
-  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: #1d4ed8; color: #fff; margin-right: 6px; }
-</style>
-</head>
-<body>
-  <div class="card">
-    <h2>vRO & VCF Automation Workbench</h2>
-    <div><span class="badge">ES5.1 / Rhino</span><span class="badge">ABX</span><span class="badge">Event Broker</span><span class="badge">MCP Bridge</span></div>
-    <p style="font-size:13px;opacity:.85;">Run local tools or launch <code>npm run ui</code> for the full interactive code editor, SDK explorer, and package studio.</p>
-  </div>
-  <div class="card">
-    <h2>Last Result</h2>
-    <pre id="out">Waiting for tool result...</pre>
-  </div>
-<script>
-  window.addEventListener('message', function (ev) {
-    if (ev.data && ev.data.method === 'ui/notifications/tool-result') {
-      var res = ev.data.params || {};
-      document.getElementById('out').textContent = JSON.stringify(res.structuredContent || res, null, 2);
-    }
-  });
-</script>
-</body>
-</html>`;
+const FALLBACK_APP_HTML = '<!doctype html><html><body><h3>vRO Workbench bundle missing. Run <code>npm run build:mcp-app</code>.</h3></body></html>';
 
 function toToolResponse(payload) {
     return {
@@ -86,13 +55,131 @@ function createVroDevMcpServer(options) {
         APP_URI,
         {
             title: 'vRO & VCFA Workbench',
-            description: 'Interactive overview frame for vro-dev-and-test results',
+            description: 'Interactive code editor, test runner, and SDK explorer for vRO and VCF Automation',
             mimeType: 'text/html;profile=mcp-app'
         },
         async function () {
+            const appHtml = fs.existsSync(APP_BUNDLE_PATH)
+                ? fs.readFileSync(APP_BUNDLE_PATH, 'utf8')
+                : FALLBACK_APP_HTML;
             return {
-                contents: [{ uri: APP_URI, mimeType: 'text/html;profile=mcp-app', text: WORKBENCH_APP_HTML }]
+                contents: [{ uri: APP_URI, mimeType: 'text/html;profile=mcp-app', text: appHtml }]
             };
+        }
+    );
+
+    server.registerTool(
+        'open_workbench',
+        {
+            title: 'vRO Workbench',
+            description: 'Opens the interactive vRO & VCF Automation Workbench UI for editing, validating, and testing workflows, actions, ABX scripts, Event Broker subscriptions, and Cloud Templates.',
+            inputSchema: {
+                filePath: z.string().optional().describe('Optional file path to open initially')
+            },
+            _meta: {
+                ui: { resourceUri: APP_URI },
+                'com.google.antigravity/ui': {
+                    entrypoints: [
+                        { type: 'aux_pane', title: 'vRO Workbench', hideFloatingComposer: true },
+                        { type: 'global', title: 'vRO Workbench' }
+                    ]
+                }
+            }
+        },
+        async function (args) {
+            const groups = listWorkspaceGroups(projectRoot);
+            const targetPath = (args && args.filePath) || 'src/workflows/sample-rest-workflow.js';
+            let activeFile = null;
+            try {
+                const abs = safeResolveUnder(projectRoot, targetPath);
+                if (fs.existsSync(abs)) {
+                    activeFile = {
+                        path: targetPath,
+                        kind: detectFileKind(targetPath),
+                        content: fs.readFileSync(abs, 'utf8')
+                    };
+                }
+            } catch (e) {
+                activeFile = null;
+            }
+            return toToolResponse({ groups: groups, activeFile: activeFile });
+        }
+    );
+
+    server.registerTool(
+        'wb_list_files',
+        {
+            title: 'List Workbench Files',
+            description: 'Lists editable files in the vRO/VCFA workspace.',
+            inputSchema: {},
+            _meta: { ui: { visibility: ['app'] } }
+        },
+        async function () {
+            return toToolResponse({ groups: listWorkspaceGroups(projectRoot) });
+        }
+    );
+
+    server.registerTool(
+        'wb_read_file',
+        {
+            title: 'Read Workbench File',
+            description: 'Reads a workspace file for editing inside the Workbench app.',
+            inputSchema: { filePath: z.string() },
+            _meta: { ui: { visibility: ['app'] } }
+        },
+        async function (args) {
+            const abs = safeResolveUnder(projectRoot, args.filePath);
+            return toToolResponse({
+                path: args.filePath,
+                kind: detectFileKind(args.filePath),
+                content: fs.readFileSync(abs, 'utf8')
+            });
+        }
+    );
+
+    server.registerTool(
+        'wb_save_file',
+        {
+            title: 'Save Workbench File',
+            description: 'Saves edits inside src/ from the Workbench app.',
+            inputSchema: { filePath: z.string(), content: z.string() },
+            _meta: { ui: { visibility: ['app'] } }
+        },
+        async function (args) {
+            const srcBase = path.join(projectRoot, 'src');
+            const abs = safeResolveUnder(projectRoot, args.filePath);
+            if (!abs.startsWith(srcBase + path.sep)) {
+                throw new Error('Edits are restricted to files inside src/.');
+            }
+            fs.mkdirSync(path.dirname(abs), { recursive: true });
+            fs.writeFileSync(abs, String(args.content || ''), 'utf8');
+            return toToolResponse({ saved: true, path: args.filePath });
+        }
+    );
+
+    server.registerTool(
+        'wb_run_tests',
+        {
+            title: 'Run Workbench Test Suite',
+            description: 'Executes npm test inside the workspace.',
+            inputSchema: {},
+            _meta: { ui: { visibility: ['app'] } }
+        },
+        async function () {
+            const res = await new Promise(function (resolve) {
+                const child = spawn(process.execPath, ['--test', 'tests/*.test.js'], {
+                    cwd: projectRoot,
+                    env: process.env
+                });
+                let stdout = '';
+                let stderr = '';
+                child.stdout.on('data', function (d) { stdout += d.toString(); });
+                child.stderr.on('data', function (d) { stderr += d.toString(); });
+                child.on('close', function (code) {
+                    resolve({ passed: code === 0, exitCode: code, output: (stdout + (stderr ? '\n' + stderr : '')).trim() });
+                });
+            });
+            return toToolResponse(res);
         }
     );
 
@@ -135,8 +222,7 @@ function createVroDevMcpServer(options) {
                 fixtures: z.record(z.string(), z.any()).optional().describe('Simulated Server fixtures')
             },
             _meta: {
-                ui: { resourceUri: APP_URI },
-                'com.google.antigravity/ui': { entrypoints: [{ type: 'aux_pane', title: 'vRO Workbench' }] }
+                ui: { resourceUri: APP_URI }
             }
         },
         async function (args) {

@@ -44,6 +44,9 @@ vro-dev-and-test/
 │   ├── abx/                          # Sample Node.js and Python ABX actions
 │   ├── actions/                      # vRO Action modules (System.getModule)
 │   ├── blueprints/                   # Sample VCFA Cloud Template YAML files
+│   ├── learn/
+│   │   ├── explainer.js              # Offline AST/YAML plain-English code explainer
+│   │   └── lessons.js                # 7 interactive vRO & VCFA lessons with auto-checker
 │   ├── mcp/
 │   │   ├── bridge.js                 # Client bridge for stdio & HTTP external MCPs
 │   │   └── server.js                 # Local MCP server (+ Antigravity MCP App resource)
@@ -116,3 +119,11 @@ npm run mcp
    Copy `examples/mcp-configs/mcp-servers.example.json` to `mcp-servers.json` at the repo root and configure your lab host/org settings (`VCFA_SERVICES` recommended for `vcf-automation-mcp`). Note that `vcf-automation-mcp` rotates OAuth refresh tokens per call—avoid running two separate `vcf-automation-mcp` server processes against the same org simultaneously.
 3. **Inspect or build `.package` files**:
    Use `package_pack` (or **Export .package** in the Web UI) to generate `.package` archives ready for vRO import or inspection in [vro-peekage.vercel.app](https://vro-peekage.vercel.app).
+
+---
+
+## Code Learning Helper
+
+- **Learn Tab (Web UI & Antigravity MCP App)**: Practice 7 guided exercises covering ES5.1 Rhino conversion, `Properties` + `LockingSystem`, `RESTHost` `try/finally` session cleanup, vRO Actions, ABX Node.js handlers, Event Broker criteria, and Cloud Template YAML bindings. Click **Load Exercise**, edit in the center editor, and click **Check Solution** to run live automated checks and hints.
+- **Explain Code**: Click **Explain Code** in the Web UI or Antigravity MCP App (or call `learn_explain_code`) to break down any open workflow, action, ABX script, blueprint, or subscription with detected SDK signatures and safety tips.
+- **Antigravity Tutor Skill**: Installed with the `vro-workbench` plugin (`skills/vro-code-tutor/SKILL.md`) so you can ask Antigravity to coach you through any exercise interactively.

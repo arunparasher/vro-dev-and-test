@@ -9,11 +9,13 @@ const app = new App({ name: 'vRO & VCFA Workbench', version: '0.2.0' }, {});
 const state = {
   activePath: null,
   activeKind: 'vro-workflow',
+  activeLessonId: null,
   canMessage: false
 };
 
 const el = {
   fileSelect: document.getElementById('fileSelect'),
+  lessonSelect: document.getElementById('lessonSelect'),
   kindPill: document.getElementById('kindPill'),
   editor: document.getElementById('editor'),
   diag: document.getElementById('diag'),
@@ -171,6 +173,40 @@ async function lookupSdk() {
   el.sdkOut.textContent = JSON.stringify(res, null, 2);
 }
 
+async function explainCurrent() {
+  el.outputBox.textContent = 'Analyzing code...';
+  const res = await callTool('learn_explain_code', {
+    code: el.editor.value,
+    kind: state.activeKind === 'text' || state.activeKind === 'test' ? 'vro-workflow' : state.activeKind,
+    offline: true
+  });
+  el.outputBox.textContent = JSON.stringify(res, null, 2);
+}
+
+async function loadLessonExercise() {
+  const id = el.lessonSelect.value;
+  if (!id) return;
+  const data = await callTool('learn_get_lesson', { lessonId: id });
+  const lesson = data.lesson;
+  state.activeLessonId = lesson.id;
+  state.activePath = null;
+  el.editor.value = lesson.starterCode;
+  setKindDefaults('lesson', lesson.kind);
+  el.inputsBox.value = JSON.stringify(lesson.inputs || {}, null, 2);
+  el.routesBox.value = JSON.stringify(lesson.restRoutes || {}, null, 2);
+  el.outputBox.textContent = lesson.title + '\n\nConcepts:\n- ' + lesson.concepts.join('\n- ') + '\n\nHint: ' + lesson.hint;
+  await validateCurrent();
+}
+
+async function checkActiveLesson() {
+  if (!state.activeLessonId) {
+    el.outputBox.textContent = 'Load a lesson first from the Lesson dropdown.';
+    return;
+  }
+  const res = await callTool('learn_check_lesson', { lessonId: state.activeLessonId, code: el.editor.value });
+  el.outputBox.textContent = JSON.stringify(res, null, 2);
+}
+
 // Register handlers BEFORE connect()
 app.ontoolinput = () => {
   el.outputBox.textContent = 'Loading workbench...';
@@ -211,10 +247,26 @@ async function boot() {
       el.outputBox.textContent = 'Ready. Select a file or run a tool. (' + e.message + ')';
     }
   }
+
+  try {
+    const lData = await callTool('learn_list_lessons', {});
+    el.lessonSelect.innerHTML = '';
+    (lData.lessons || []).forEach((l) => {
+      const opt = document.createElement('option');
+      opt.value = l.id;
+      opt.textContent = '[' + l.category + '] ' + l.title;
+      el.lessonSelect.appendChild(opt);
+    });
+  } catch (e) {
+    // Optional if connected to older server
+  }
 }
 
 el.fileSelect.onchange = () => openFile(el.fileSelect.value).catch((e) => { el.outputBox.textContent = e.message; });
 document.getElementById('btnValidate').onclick = () => validateCurrent().catch((e) => { el.outputBox.textContent = e.message; });
+document.getElementById('btnExplain').onclick = () => explainCurrent().catch((e) => { el.outputBox.textContent = e.message; });
+document.getElementById('btnLoadLesson').onclick = () => loadLessonExercise().catch((e) => { el.outputBox.textContent = e.message; });
+document.getElementById('btnCheckLesson').onclick = () => checkActiveLesson().catch((e) => { el.outputBox.textContent = e.message; });
 document.getElementById('btnSave').onclick = () => saveCurrent().catch((e) => { el.outputBox.textContent = e.message; });
 document.getElementById('btnRun').onclick = () => runCurrent().catch((e) => { el.outputBox.textContent = e.message; });
 document.getElementById('btnTests').onclick = () => runSuite().catch((e) => { el.outputBox.textContent = e.message; });

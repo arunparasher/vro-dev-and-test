@@ -60,10 +60,16 @@ async function buildMcpAppBundle() {
     <select id="fileSelect" aria-label="Workspace file"></select>
     <span id="kindPill" class="pill">vro-workflow</span>
     <button id="btnValidate">Validate</button>
+    <button id="btnExplain">Explain</button>
     <button id="btnSave">Save</button>
     <button id="btnRun" class="primary">Run</button>
     <button id="btnTests">Run Tests</button>
     <button id="btnSendChat" hidden>Send to Chat</button>
+  </div>
+  <div class="bar">
+    <select id="lessonSelect" aria-label="Interactive Lesson" style="flex:1;min-width:180px;"></select>
+    <button id="btnLoadLesson">Load Lesson</button>
+    <button id="btnCheckLesson" class="primary">Check Solution</button>
   </div>
   <div class="split">
     <div class="col">

@@ -46,15 +46,32 @@ const MCP_CONFIG = {
 
 const PLUGIN_README = `# vRO & VCF Automation Workbench Plugin
 
-Provides the \`open_workbench\` MCP App UI (\`aux_pane\` and \`global\` sidebar entrypoints) plus local validation, execution, Event Broker simulation, Blueprint YAML verification, \`.package\` pack/unpack, and external VCFA/vRO MCP bridging.
+Provides the \`open_workbench\` MCP App UI (\`aux_pane\` and \`global\` sidebar entrypoints), an interactive **vro-code-tutor** learning skill, plus local validation, execution, Event Broker simulation, Blueprint YAML verification, \`.package\` pack/unpack, and external VCFA/vRO MCP bridging.
+`;
+
+const TUTOR_SKILL = `---
+name: vro-code-tutor
+description: Interactive coach for learning vRO ES5.1 (Rhino), RESTHost, Actions, ABX, Event Broker subscriptions, and Cloud Template YAML using hands-on local lessons and AST code explanations.
+---
+
+# vRO & VCF Automation Code Learning Helper
+
+When the user wants to learn vRO or VCF Automation scripting, or asks you to explain or quiz them on a script:
+
+1. **Explain Code First**: Call \`learn_explain_code\` on any snippet or file to identify parameters, vRO SDK calls (\`modernvroapi.in\`), control-flow safety (\`try/finally\`), and ES5.1 pitfalls.
+2. **Walk Through Interactive Lessons**: Call \`learn_list_lessons\` and \`learn_get_lesson\` to guide the user through hands-on exercises (\`vro-es5-rhino-basics\`, \`vro-properties-and-locking\`, \`vro-rest-session-cleanup\`, \`vro-action-module\`, \`vcfa-abx-node-tagger\`, \`vcfa-event-broker-guard\`, \`vcfa-blueprint-yaml\`).
+3. **Verify Solutions Live**: Use \`learn_check_lesson\` (or \`vro_local_validate\` + \`vro_local_run_workflow\`) to run their attempt locally and give concise, encouraging hints rather than immediately dumping the answer unless asked.
+4. **Show Visually**: Call \`open_workbench\` when helpful so the user can edit and run code side-by-side in the vRO Workbench pane.
 `;
 
 function main() {
     fs.mkdirSync(path.join(PLUGIN_DIR, 'assets'), { recursive: true });
+    fs.mkdirSync(path.join(PLUGIN_DIR, 'skills', 'vro-code-tutor'), { recursive: true });
     fs.writeFileSync(path.join(PLUGIN_DIR, 'plugin.json'), JSON.stringify(PLUGIN_JSON, null, 2) + '\n', 'utf8');
     fs.writeFileSync(path.join(PLUGIN_DIR, 'mcp_config.json'), JSON.stringify(MCP_CONFIG, null, 2) + '\n', 'utf8');
     fs.writeFileSync(path.join(PLUGIN_DIR, 'assets', 'logo.svg'), LOGO_SVG, 'utf8');
     fs.writeFileSync(path.join(PLUGIN_DIR, 'README.md'), PLUGIN_README, 'utf8');
+    fs.writeFileSync(path.join(PLUGIN_DIR, 'skills', 'vro-code-tutor', 'SKILL.md'), TUTOR_SKILL, 'utf8');
     console.log('Installed Antigravity plugin at ' + PLUGIN_DIR);
 }
 

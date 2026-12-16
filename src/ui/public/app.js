@@ -4,7 +4,8 @@
   var state = {
     activePath: null,
     activeKind: 'text',
-    topics: {}
+    topics: {},
+    activeLesson: null
   };
 
   var el = {
@@ -32,7 +33,11 @@
     mcpServerName: document.getElementById('mcpServerName'),
     mcpToolName: document.getElementById('mcpToolName'),
     mcpArgsJson: document.getElementById('mcpArgsJson'),
-    mcpOutput: document.getElementById('mcpOutput')
+    mcpOutput: document.getElementById('mcpOutput'),
+    lessonSelect: document.getElementById('lessonSelect'),
+    lessonCard: document.getElementById('lessonCard'),
+    lessonCheckResult: document.getElementById('lessonCheckResult'),
+    explainResult: document.getElementById('explainResult')
   };
 
   async function api(url, opts) {
@@ -445,6 +450,148 @@
     el.mcpOutput.textContent = JSON.stringify(res, null, 2);
   }
 
+  function renderLearnList(parent, heading, items) {
+    if (!items || items.length === 0) return;
+    var label = document.createElement('div');
+    label.style.fontWeight = '700';
+    label.style.marginTop = '6px';
+    label.textContent = heading;
+    parent.appendChild(label);
+    var ul = document.createElement('ul');
+    ul.className = 'learn-list';
+    items.forEach(function (item) {
+      var li = document.createElement('li');
+      li.textContent = item;
+      ul.appendChild(li);
+    });
+    parent.appendChild(ul);
+  }
+
+  async function loadLessons() {
+    var data = await api('/api/learn/lessons');
+    el.lessonSelect.innerHTML = '';
+    (data.lessons || []).forEach(function (l) {
+      var opt = document.createElement('option');
+      opt.value = l.id;
+      opt.textContent = '[' + l.category + '] ' + l.title;
+      el.lessonSelect.appendChild(opt);
+    });
+    if (data.lessons && data.lessons.length > 0) {
+      await selectLesson(data.lessons[0].id);
+    }
+  }
+
+  async function selectLesson(id) {
+    var data = await api('/api/learn/lesson?id=' + encodeURIComponent(id));
+    state.activeLesson = data.lesson;
+    var lesson = data.lesson;
+    el.lessonCard.innerHTML = '';
+
+    var titleRow = document.createElement('div');
+    titleRow.className = 'card-title';
+    var titleSpan = document.createElement('span');
+    titleSpan.textContent = lesson.title;
+    var diffSpan = document.createElement('span');
+    diffSpan.className = 'pill';
+    diffSpan.textContent = lesson.difficulty;
+    titleRow.appendChild(titleSpan);
+    titleRow.appendChild(diffSpan);
+    el.lessonCard.appendChild(titleRow);
+
+    var summaryDiv = document.createElement('div');
+    summaryDiv.textContent = lesson.summary;
+    el.lessonCard.appendChild(summaryDiv);
+
+    renderLearnList(el.lessonCard, 'Key Concepts', lesson.concepts);
+    renderLearnList(el.lessonCard, 'Common Pitfalls', lesson.pitfalls);
+  }
+
+  function applyLessonToEditor(useSolution) {
+    var lesson = state.activeLesson;
+    if (!lesson) return;
+    state.activePath = null;
+    state.activeKind = lesson.kind;
+    el.activePath.textContent = 'Lesson: ' + lesson.id;
+    el.activeKind.textContent = lesson.kind;
+    el.codeEditor.value = useSolution ? lesson.solutionCode : lesson.starterCode;
+    updateGutter();
+    updateCursor();
+    setActivePanelMode(lesson.kind);
+    el.inputsJson.value = JSON.stringify(lesson.inputs || {}, null, 2);
+    el.routesJson.value = JSON.stringify(lesson.restRoutes || {}, null, 2);
+    if (lesson.topicId) {
+      el.eventTopicSelect.value = lesson.topicId;
+    }
+    runValidate().catch(function () {});
+  }
+
+  async function checkActiveLesson() {
+    if (!state.activeLesson) return;
+    var res = await api('/api/learn/check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lessonId: state.activeLesson.id, code: el.codeEditor.value })
+    });
+    el.lessonCheckResult.innerHTML = '';
+    el.lessonCheckResult.className = 'card';
+
+    var hdr = document.createElement('div');
+    hdr.className = 'card-title';
+    hdr.textContent = res.passed ? 'PASSED — Great job!' : 'NOT PASSED YET — Review checks below';
+    hdr.classList.add(res.passed ? 'diag-ok' : 'diag-err');
+    el.lessonCheckResult.appendChild(hdr);
+
+    (res.checks || []).forEach(function (chk) {
+      var row = document.createElement('div');
+      row.className = 'check-row';
+      var badge = document.createElement('span');
+      badge.className = chk.passed ? 'check-pass' : 'check-fail';
+      badge.textContent = (chk.passed ? '[PASS] ' : '[FAIL] ') + chk.label + ' — ';
+      var det = document.createElement('span');
+      det.textContent = chk.detail || '';
+      row.appendChild(badge);
+      row.appendChild(det);
+      el.lessonCheckResult.appendChild(row);
+    });
+
+    if (!res.passed && res.hint) {
+      var hintDiv = document.createElement('div');
+      hintDiv.className = 'muted';
+      hintDiv.style.marginTop = '6px';
+      hintDiv.textContent = 'Hint: ' + res.hint;
+      el.lessonCheckResult.appendChild(hintDiv);
+    }
+  }
+
+  async function explainCurrentEditor() {
+    switchTab('learn');
+    var res = await api('/api/learn/explain', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: state.activePath, kind: state.activeKind, code: el.codeEditor.value })
+    });
+    el.explainResult.innerHTML = '';
+    el.explainResult.className = 'card';
+
+    var hdr = document.createElement('div');
+    hdr.className = 'card-title';
+    hdr.textContent = res.summary || 'Explanation';
+    el.explainResult.appendChild(hdr);
+
+    if (res.parameters && res.parameters.length > 0) {
+      renderLearnList(el.explainResult, 'Parameters / Inputs', res.parameters.map(function (p) {
+        return p.name + ' (' + p.type + ')' + (p.description ? ' — ' + p.description : '');
+      }));
+    }
+    if (res.apiCalls && res.apiCalls.length > 0) {
+      renderLearnList(el.explainResult, 'vRO SDK Calls Detected', res.apiCalls.map(function (c) {
+        return 'Line ' + c.line + ': ' + (c.signature || c.call) + (c.description ? ' — ' + c.description : '');
+      }));
+    }
+    renderLearnList(el.explainResult, 'Patterns Detected', res.patterns);
+    renderLearnList(el.explainResult, 'Learning Tips', res.tips);
+  }
+
   function switchTab(name) {
     document.querySelectorAll('.tab').forEach(function (t) {
       t.classList.toggle('active', t.dataset.tab === name);
@@ -477,6 +624,18 @@
   });
 
   document.getElementById('btnValidate').onclick = function () { runValidate().catch(function (e) { el.runOutput.textContent = e.message; }); };
+  document.getElementById('btnExplain').onclick = function () { explainCurrentEditor().catch(function (e) { el.explainResult.textContent = e.message; }); };
+  document.getElementById('btnExplainPanel').onclick = function () { explainCurrentEditor().catch(function (e) { el.explainResult.textContent = e.message; }); };
+  el.lessonSelect.onchange = function () { selectLesson(el.lessonSelect.value).catch(function (e) { el.lessonCard.textContent = e.message; }); };
+  document.getElementById('btnLoadExercise').onclick = function () { applyLessonToEditor(false); };
+  document.getElementById('btnLoadSolution').onclick = function () { applyLessonToEditor(true); };
+  document.getElementById('btnShowHint').onclick = function () {
+    if (state.activeLesson) {
+      el.lessonCheckResult.className = 'card';
+      el.lessonCheckResult.textContent = 'Hint: ' + state.activeLesson.hint;
+    }
+  };
+  document.getElementById('btnCheckLesson').onclick = function () { checkActiveLesson().catch(function (e) { el.lessonCheckResult.textContent = e.message; }); };
   document.getElementById('btnSave').onclick = function () { saveCurrentFile().catch(function (e) { el.runOutput.textContent = e.message; }); };
   document.getElementById('btnRun').onclick = function () { executeActive().catch(function (e) { el.runOutput.textContent = e.message; }); };
   document.getElementById('btnTestSuite').onclick = function () { runAllTests().catch(function (e) { el.runOutput.textContent = e.message; }); };
@@ -523,6 +682,7 @@
   connectPresenceStream();
   loadWorkspace();
   loadTopics();
+  loadLessons();
   searchSdk();
   loadMcpServers();
 })();

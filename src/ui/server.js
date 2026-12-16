@@ -21,6 +21,8 @@ const { EVENT_TOPIC_PRESETS, simulateEvent } = require('../vcfa/event-broker');
 const { validateBlueprintYaml, resolveBlueprint } = require('../vcfa/blueprint-validator');
 const { inspectPackage, packPackage } = require('../package/vro-package');
 const { createMcpBridge } = require('../mcp/bridge');
+const { listLessons, getLesson, checkLesson } = require('../learn/lessons');
+const { explainCode } = require('../learn/explainer');
 
 const MIME_TYPES = {
     '.html': 'text/html; charset=utf-8',
@@ -373,6 +375,36 @@ function createWorkbenchServer(options) {
             // Test suite runner
             if (method === 'POST' && pathname === '/api/tests/run') {
                 sendJson(res, 200, await runProjectTests(projectRoot));
+                return;
+            }
+
+            // Code Learning Helper endpoints
+            if (method === 'GET' && pathname === '/api/learn/lessons') {
+                sendJson(res, 200, { lessons: listLessons() });
+                return;
+            }
+
+            if (method === 'GET' && pathname === '/api/learn/lesson') {
+                const id = urlObj.searchParams.get('id') || '';
+                const lesson = getLesson(id);
+                if (!lesson) {
+                    sendJson(res, 404, { error: 'Lesson not found' });
+                    return;
+                }
+                sendJson(res, 200, { lesson: lesson });
+                return;
+            }
+
+            if (method === 'POST' && pathname === '/api/learn/check') {
+                const body = await readJsonBody(req);
+                sendJson(res, 200, await checkLesson(body.lessonId, body.code, { projectRoot: projectRoot }));
+                return;
+            }
+
+            if (method === 'POST' && pathname === '/api/learn/explain') {
+                const body = await readJsonBody(req);
+                const kind = body.kind || detectFileKind(body.path);
+                sendJson(res, 200, await explainCode(String(body.code || ''), kind, { apiRef: apiRef }));
                 return;
             }
 

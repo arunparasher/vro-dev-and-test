@@ -23,6 +23,8 @@ const { EVENT_TOPIC_PRESETS, simulateEvent } = require('../vcfa/event-broker');
 const { validateBlueprintYaml, resolveBlueprint } = require('../vcfa/blueprint-validator');
 const { inspectPackage, unpackPackage, packPackage } = require('../package/vro-package');
 const { createMcpBridge } = require('./bridge');
+const { listLessons, getLesson, checkLesson } = require('../learn/lessons');
+const { explainCode } = require('../learn/explainer');
 
 const APP_URI = 'ui://vro-workbench/app.html';
 const APP_BUNDLE_PATH = path.resolve(__dirname, 'app-bundle.html');
@@ -458,6 +460,66 @@ function createVroDevMcpServer(options) {
         async function (args) {
             const result = await bridge.callTool(args.serverName, args.toolName, args.arguments || {});
             return toToolResponse(result);
+        }
+    );
+
+    server.registerTool(
+        'learn_list_lessons',
+        {
+            title: 'List Interactive vRO & VCFA Lessons',
+            description: 'Lists curated hands-on coding lessons covering vRO ES5.1, RESTHost, Actions, ABX, Event Broker, and Cloud Templates.',
+            inputSchema: {}
+        },
+        async function () {
+            return toToolResponse({ lessons: listLessons() });
+        }
+    );
+
+    server.registerTool(
+        'learn_get_lesson',
+        {
+            title: 'Get Interactive Lesson Details',
+            description: 'Returns a lesson with concepts, pitfalls, starterCode, solutionCode, inputs, and hints.',
+            inputSchema: { lessonId: z.string() }
+        },
+        async function (args) {
+            const lesson = getLesson(args.lessonId);
+            if (!lesson) {
+                throw new Error("Lesson '" + args.lessonId + "' not found.");
+            }
+            return toToolResponse({ lesson: lesson });
+        }
+    );
+
+    server.registerTool(
+        'learn_check_lesson',
+        {
+            title: 'Check Interactive Lesson Solution',
+            description: 'Validates and executes user code against a lesson and returns pass/fail checks plus hints.',
+            inputSchema: {
+                lessonId: z.string(),
+                code: z.string()
+            }
+        },
+        async function (args) {
+            return toToolResponse(await checkLesson(args.lessonId, args.code, { projectRoot: projectRoot }));
+        }
+    );
+
+    server.registerTool(
+        'learn_explain_code',
+        {
+            title: 'Explain vRO / VCFA Code',
+            description: 'Analyzes a vRO workflow/action, ABX script, Cloud Template YAML, or Event Broker subscription in plain English with SDK signatures and tips.',
+            inputSchema: {
+                code: z.string(),
+                kind: z.enum(['vro-workflow', 'vro-action', 'abx-node', 'abx-python', 'blueprint', 'subscription']).optional(),
+                offline: z.boolean().optional()
+            }
+        },
+        async function (args) {
+            const ref = args.offline ? createApiReference({ offline: true }) : apiRef;
+            return toToolResponse(await explainCode(args.code, args.kind || 'vro-workflow', { apiRef: ref }));
         }
     );
 

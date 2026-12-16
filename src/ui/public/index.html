@@ -19,6 +19,7 @@
     </div>
     <div class="toolbar">
       <button id="btnValidate" class="btn">Validate</button>
+      <button id="btnExplain" class="btn">Explain Code</button>
       <button id="btnSave" class="btn">Save</button>
       <button id="btnRun" class="btn primary">Run</button>
       <button id="btnTestSuite" class="btn">Run Tests</button>
@@ -61,6 +62,7 @@
     <section class="right-dock">
       <nav class="tabs">
         <button class="tab active" data-tab="runner">Run &amp; Test</button>
+        <button class="tab" data-tab="learn">Learn</button>
         <button class="tab" data-tab="sdk">SDK Docs</button>
         <button class="tab" data-tab="package">Packages</button>
         <button class="tab" data-tab="mcp">MCP Bridge</button>
@@ -92,6 +94,27 @@
           <div class="output-header">Execution Output</div>
           <pre id="runOutput" class="console-box">Click Run or Run Tests to inspect output.</pre>
         </div>
+      </div>
+
+      <div class="tab-panel" id="panel-learn">
+        <div class="field-group">
+          <label>Interactive Lesson</label>
+          <select id="lessonSelect"></select>
+        </div>
+        <div id="lessonCard" class="card"></div>
+        <div class="learn-actions">
+          <button id="btnLoadExercise" class="btn">Load Exercise</button>
+          <button id="btnCheckLesson" class="btn primary">Check Solution</button>
+          <button id="btnShowHint" class="btn">Hint</button>
+          <button id="btnLoadSolution" class="btn">Solution</button>
+        </div>
+        <div id="lessonCheckResult" class="card muted">Select a lesson and click Load Exercise to practice in the editor.</div>
+        <div class="learn-divider"></div>
+        <div class="mcp-header">
+          <span>Code Explainer (Current Editor)</span>
+          <button id="btnExplainPanel" class="mini-btn">Explain Code</button>
+        </div>
+        <div id="explainResult" class="card muted">Click Explain Code to analyze any open vRO, ABX, Blueprint, or Subscription file.</div>
       </div>
 
       <div class="tab-panel" id="panel-sdk">

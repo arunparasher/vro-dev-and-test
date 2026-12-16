@@ -252,6 +252,12 @@ html[data-theme="light"] .tree-item.active { color: var(--accent); font-weight: 
 .card-title { font-family: var(--mono); font-weight: 700; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; }
 .method-row { padding: 4px 0; border-top: 1px solid var(--border); font-family: var(--mono); font-size: 11px; display: flex; justify-content: space-between; gap: 6px; }
 .mcp-header { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; }
+.learn-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.learn-divider { border-top: 1px solid var(--border); margin: 4px 0; }
+.learn-list { margin: 6px 0 0; padding-left: 18px; line-height: 1.45; }
+.check-row { padding: 4px 0; border-top: 1px solid var(--border); font-family: var(--mono); font-size: 11px; }
+.check-pass { color: var(--ok); font-weight: 700; }
+.check-fail { color: var(--err); font-weight: 700; }
 
 @media (max-width: 1100px) {
   .workspace { grid-template-columns: 200px 1fr 340px; }

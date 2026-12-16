@@ -1,0 +1,25 @@
+{
+  "name": "vro-dev-and-test",
+  "version": "0.1.0",
+  "description": "Local JavaScript (ES5.1/Rhino) development, simulation, and testing toolkit for VMware Aria Automation Orchestrator (vRO)",
+  "main": "src/runtime/runner.js",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "validate:es5": "node scripts/validate-es5.js",
+    "mock-server": "node src/mocks/mock-http-server.js",
+    "check": "npm run validate:es5 && npm test"
+  },
+  "keywords": [
+    "vro",
+    "vrealize-orchestrator",
+    "aria-orchestrator",
+    "rhino",
+    "es5",
+    "testing",
+    "mock"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

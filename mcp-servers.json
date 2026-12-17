@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "modernvroapi": {
+      "type": "http",
+      "url": "https://modernvroapi.in/api/mcp",
+      "description": "Remote modernvroapi.in vRO SDK MCP server (read-only, unauthenticated)"
+    }
+  }
+}

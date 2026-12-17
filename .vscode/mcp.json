@@ -1,0 +1,13 @@
+{
+  "servers": {
+    "modernvroapi": {
+      "type": "http",
+      "url": "https://modernvroapi.in/api/mcp"
+    },
+    "vro-dev-and-test": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${workspaceFolder}/src/mcp/server.js"]
+    }
+  }
+}
